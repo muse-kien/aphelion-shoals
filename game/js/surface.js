@@ -20,6 +20,13 @@ export function buildSurface(site) {
     ridges.push(range(rng, 0.42, 0.78));
   }
   const names = SURFACE_SITE_NAMES[rangeInt(rng, 0, SURFACE_SITE_NAMES.length - 1)];
+  // Outer rings pay more: data/alloy scale with ring (Ring 2 pays 1.8x Ring 0), and
+  // fuel follows the discovery class, so a fuel cache actually yields cache fuel.
+  const ringScale = 1 + site.ring * 0.4;
+  const fuelRange = site.discovery === 'cryo' ? [12, 24]
+    : site.discovery === 'cache' ? [18, 30]
+    : site.discovery === 'cavern' ? [6, 14]
+    : [0, 6];
   const spots = [0.22, 0.5, 0.78].map((fx, i) => ({
     index: i,
     name: names[i],
@@ -27,9 +34,9 @@ export function buildSurface(site) {
     risk: ['LOW', 'MED', 'HIGH'][i],
     fuelCost: [2, 3, 5][i],
     cycleCost: [1.0, 1.5, 2.5][i],
-    data: rangeInt(rng, 60, 140) + i * 60,
-    alloy: rangeInt(rng, 8, 22) + i * 10,
-    fuel: site.discovery === 'cryo' ? rangeInt(rng, 12, 24) : rangeInt(rng, 0, 6),
+    data: Math.round((rangeInt(rng, 60, 140) + i * 60) * ringScale),
+    alloy: Math.round((rangeInt(rng, 8, 22) + i * 10) * ringScale),
+    fuel: rangeInt(rng, fuelRange[0], fuelRange[1]),
   }));
   return { site, ridges, spots, selected: 0, drilling: false, progress: 0, done: [false, false, false] };
 }

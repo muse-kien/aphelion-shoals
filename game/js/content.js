@@ -65,14 +65,14 @@ export const DISCOVERIES = {
   lithic: { label: 'Lithic Core Strata', data: [90, 150], alloy: [18, 34], fuel: [0, 0], blurb: 'Banded core strata, rich in survey signal.' },
   cryo: { label: 'Cryo-Brine Plume', data: [70, 120], alloy: [6, 16], fuel: [15, 28], blurb: 'Brine plume vents; synthesised fuel on extraction.' },
   blackbox: { label: 'Derelict Black-Box', data: [140, 210], alloy: [22, 40], fuel: [0, 0], blurb: 'A dead surveyor\'s black-box. Its coordinates point outward.' },
-  shear: { label: 'Gravity Shear Corridor', data: [60, 100], alloy: [0, 8], fuel: [0, 0], blurb: 'A shear lane cuts the return burn by two fifths.' },
+  shear: { label: 'Gravity Shear Corridor', data: [60, 100], alloy: [0, 8], fuel: [0, 0], blurb: 'A shear lane threads the shoals, dashed on the chart.' },
   microlens: { label: 'Microlens Anomaly', data: [160, 240], alloy: [10, 20], fuel: [0, 0], blurb: 'A lensing flicker exposes a rogue planetoid.' },
   flare: { label: 'Solar Flare Front', data: [0, 0], alloy: [0, 0], fuel: [0, 0], blurb: 'Amber front sweeping the shoals. Shelter in a shadow cone.' },
   drone: { label: 'Stranded Survey Drone', data: [80, 130], alloy: [45, 45], fuel: [0, 0], blurb: 'A drone, dead on its tether. Salvage it, or repair it.' },
-  monolith: { label: 'Mineral Monolith', data: [180, 260], alloy: [14, 26], fuel: [0, 0], blurb: 'A glass monolith. Scan it in the timing window for double data.' },
+  monolith: { label: 'Mineral Monolith', data: [180, 260], alloy: [14, 26], fuel: [0, 0], blurb: 'A glass monolith. Its geometry reads too clean to be natural.' },
   cavern: { label: 'Sub-Ice Cavern', data: [110, 180], alloy: [20, 36], fuel: [4, 12], blurb: 'A cavern under the ice. Shallow scrape, or deep bore.' },
   cache: { label: 'Abandoned Fuel Cache', data: [40, 80], alloy: [8, 18], fuel: [20, 34], blurb: 'A cache, tagged and sealed. Siphon now, or beacon it.' },
-  reef: { label: 'Orbital Debris Reef', data: [70, 110], alloy: [30, 55], fuel: [0, 0], blurb: 'Tangled wreckage. Drift under 35 u/s or take hull damage.' },
+  reef: { label: 'Orbital Debris Reef', data: [70, 110], alloy: [30, 55], fuel: [0, 0], blurb: 'Tangled wreckage. Salvage alloy from the slow lanes.' },
   resonance: { label: 'Binary Resonance Node', data: [220, 320], alloy: [16, 28], fuel: [0, 0], blurb: 'A node humming in tune with the binary. Three light the relay.' },
 };
 
@@ -95,7 +95,7 @@ export const LOG_LINES_BY_DISCOVERY = {
     'Far relay found adrift. Its log ends mid-sentence.',
   ],
   shear: [
-    'Shear lane plotted. Return burn falls by two fifths.',
+    'Shear lane charted. A dashed thread across the dark.',
     'Magnetic anomaly traced. Compass spins, then settles.',
     'Signal repeater repaired. The shoals feel smaller already.',
   ],
@@ -150,35 +150,35 @@ export const UPGRADE_ROWS = [
     id: 'drive', name: 'Drive Thrusters', tiers: [
       { name: 'Twin Vernier', cost: [0, 0], effect: 'Base thrust. -0% fuel burn.' },
       { name: 'Ion-Baffle Nozzle', cost: [60, 120], effect: '-25% fuel burn on thrust.' },
-      { name: 'Magneto-Pulse Drive', cost: [140, 320], effect: '-40% fuel burn, longer drift arc.' },
+      { name: 'Magneto-Pulse Drive', cost: [140, 320], effect: '-40% fuel burn on thrust.' },
     ],
   },
   {
     id: 'tank', name: 'Tankage & Scoop', tiers: [
       { name: '100 t Tank', cost: [0, 0], effect: 'Base tank. 100.0 t fuel.' },
       { name: '140 t Tank + Cryo Skimmer', cost: [70, 140], effect: '140.0 t tank. +30% fuel from ice sites.' },
-      { name: '180 t Tank + Corona Trickle', cost: [160, 360], effect: '180.0 t tank. Slow fuel regen near the binary.' },
+      { name: '180 t Tank + Corona Scoop', cost: [160, 360], effect: '180.0 t tank. Deep-range endurance.' },
     ],
   },
   {
     id: 'scanner', name: 'Pulse Scanner', tiers: [
       { name: '260 px Scanner', cost: [0, 0], effect: '260 px scan radius. Class readout.' },
       { name: '420 px Scanner', cost: [55, 160], effect: '420 px scan. Reveals hidden anomalies and fuel yields.' },
-      { name: '620 px Scanner', cost: [130, 380], effect: '620 px scan. Reveals shear lanes and black-box pings.' },
+      { name: '620 px Scanner', cost: [130, 380], effect: '620 px scan. Widest sweep, faintest pings.' },
     ],
   },
   {
     id: 'skiff', name: 'Landing Skiff & Drill', tiers: [
       { name: 'Standard Clamp', cost: [0, 0], effect: '1 site action per cycle.' },
-      { name: 'Cryo-Bore Rig', cost: [80, 200], effect: '-30% landing cycle cost. Dual Alloy+Fuel draw.' },
+      { name: 'Cryo-Bore Rig', cost: [80, 200], effect: '-30% landing cycle cost. +15% data on extraction.' },
       { name: 'Deep-Core Winch', cost: [170, 420], effect: 'Abyssal deep seams, zero hull wear.' },
     ],
   },
   {
     id: 'hull', name: 'Hull & Heatshield', tiers: [
       { name: '100% Hull', cost: [0, 0], effect: 'Base hull. 100% integrity.' },
-      { name: '130% Hull', cost: [65, 150], effect: '130% hull. Immune to debris grazes under 35 u/s.' },
-      { name: '160% Hull + Eclipse Heatshield', cost: [150, 400], effect: '160% hull. +10 bonus cycles past 00.0.' },
+      { name: '130% Hull', cost: [65, 150], effect: '130% hull. Reinforced plating.' },
+      { name: '160% Hull + Eclipse Heatshield', cost: [150, 400], effect: '160% hull. +10 cycles added on install.' },
     ],
   },
 ];

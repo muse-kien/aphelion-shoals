@@ -127,6 +127,7 @@
 .num { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .warn-text { color: var(--warning-primary); }
 .crit-text { color: var(--warning-critical); }
+.good-text { color: var(--biome-lichen); }
 
 .banner {
   position: fixed;

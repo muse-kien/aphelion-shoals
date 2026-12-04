@@ -60,8 +60,15 @@ export function revealSite(state, site) {
     fuel: rangeInt(rng, def.fuel[0], def.fuel[1]),
   };
   addLog(state, site, def.label, site.logLine, 0, 0, site.yields.data);
-  if (site.discovery === 'blackbox') unlockBlackBox(state);
-  if (site.discovery === 'resonance') {
+  // The scan yield is real survey data: credit it to the HUD the moment it is logged.
+  state.data += site.yields.data;
+  if (site.discovery === 'blackbox') {
+    // The black-box banner survives: only fall back to the generic banner when
+    // there is no hidden wreck left to point at.
+    if (!unlockBlackBox(state)) {
+      state.banner = { text: `DISCOVERY LOGGED — ${def.label.toUpperCase()} | +${site.yields.data} sU`, kind: 'good' };
+    }
+  } else if (site.discovery === 'resonance') {
     state.resonance += 1;
     state.banner = { text: `RESONANCE NODE ${state.resonance} / 3 LOCKED — ${site.name}`, kind: 'good' };
   } else {
@@ -70,13 +77,16 @@ export function revealSite(state, site) {
   state.bannerUntil = 4;
 }
 
-/** A black-box reveals the coordinates of a hidden Outer Reach wreck. */
+/** A black-box reveals the coordinates of a hidden Outer Reach wreck.
+ * Returns true when it set the waypoint banner. */
 export function unlockBlackBox(state) {
   const hidden = state.sector.sites.find((s) => s.code === 'SH-14' && !s.scanned);
   if (hidden) {
     state.waypoint = hidden.code;
     state.banner = { text: 'BLACK-BOX COORDINATES — WAYPOINT SET: WRECK OF THE MERIDIAN [SH-14]', kind: 'good' };
+    return true;
   }
+  return false;
 }
 
 /** Append a discovery entry to the log (newest first). */

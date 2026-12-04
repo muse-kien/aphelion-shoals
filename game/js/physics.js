@@ -85,13 +85,13 @@ export function shipSpeed(state) {
 
 /**
  * Fuel needed to burn home from the ship's current state: distance over thrust
- * efficiency, plus a landing reserve. Used for the return-margin readout and the
- * drift arc colour.
+ * efficiency, plus a small braking reserve. Docking at Anchorage Zero itself is
+ * free (and refuels), so no landing burn is charged here.
  */
 export function returnFuelEstimate(state, stats) {
   const d = distance(state.ship.x, state.ship.y, state.sector.home.x, state.sector.home.y);
   const cruise = (d / 340) * THRUST_BURN * stats.burnMult * 2.2;
-  return cruise + LAND_BURN;
+  return cruise + 0.5;
 }
 
 /**

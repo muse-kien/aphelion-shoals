@@ -14,10 +14,25 @@ function fmt(n, decimals) {
   return n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
+// Render signatures: a fragment is only re-written when its signature changes.
+// Rewriting innerHTML at 60 Hz detached the button under a real mouse click
+// (mousedown lands, the node is replaced, mouseup finds no button), so the
+// dock / log / modal fragments below re-render on state change only.
+const renderSigs = {};
+function renderUnchanged(key, sig) {
+  if (renderSigs[key] === sig) return true;
+  renderSigs[key] = sig;
+  return false;
+}
+
+// Latest state seen by update(), so delegated dock clicks can plot a course.
+let lastState = null;
+
 /** Build the UI binder. `h` carries the gameplay callbacks from main.js. */
 export function createUi(h) {
   const ui = {
     update(state) {
+      lastState = state;
       updateTelemetry(state);
       renderLog(state);
       renderDock(state);
@@ -31,6 +46,9 @@ export function createUi(h) {
       if (state.modal === 'log') renderArchive(state);
       if (state.modal === 'dossier') renderDossier(state);
       el('modal-root').classList.toggle('hidden', !state.modal);
+      // After the run ends the Dossier is the only panel: no tabs, no CLOSE.
+      el('btn-close-modal').classList.toggle('hidden', state.screen === 'over');
+      el('modal-tabs').classList.toggle('hidden', state.screen === 'over');
     },
   };
 
@@ -54,11 +72,52 @@ export function createUi(h) {
   el('btn-bore').addEventListener('click', () => h.onExtract(true));
   el('btn-refuel').addEventListener('click', h.onRefuel);
   el('btn-patch').addEventListener('click', h.onPatchHull);
-  el('btn-restart').addEventListener('click', h.onRestart);
+  // LAUNCH NEW SECTOR starts a fresh seed; REPLAY SEED re-flies this one.
+  el('btn-restart').addEventListener('click', h.onRestartNew);
   el('btn-replay').addEventListener('click', h.onRestart);
   el('seed-input').addEventListener('change', (e) => h.onSeedChange(e.target.value));
   document.querySelectorAll('[data-tab]').forEach((tab) => {
     tab.addEventListener('click', () => h.onOpenModal(tab.dataset.tab));
+  });
+  // Event delegation on the persistent containers: the dock, log rail and modal
+  // body survive re-renders, so one listener each drives every button inside —
+  // clicks keep working even if a fragment re-renders mid-click.
+  el('dock').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.id === 'dock-land') h.onLand();
+    else if (btn.id === 'dock-plot') {
+      if (lastState && lastState.nearSite) lastState.waypoint = lastState.nearSite.code;
+    }
+    else if (btn.id === 'dock-refit') h.onOpenModal('refit');
+    else if (btn.id === 'dock-log') h.onOpenModal('log');
+    else if (btn.id === 'dock-scan') h.onScan();
+    else if (btn.id === 'dock-center') document.dispatchEvent(new CustomEvent('center-ship'));
+    else if (btn.id === 'dock-dock' || btn.id === 'dock-undock' || btn.id === 'dock-relay') h.onDock();
+  });
+  el('log-list').addEventListener('click', (e) => {
+    if (e.target.closest('#log-empty-scan')) {
+      el('btn-scan').click();
+      return;
+    }
+    const card = e.target.closest('.log-card');
+    if (card) document.dispatchEvent(new CustomEvent('locate-site', { detail: card.dataset.code }));
+  });
+  el('modal-body').addEventListener('click', (e) => {
+    const up = e.target.closest('[data-upgrade]');
+    if (up) {
+      document.dispatchEvent(new CustomEvent('install-upgrade', { detail: up.dataset.upgrade }));
+      return;
+    }
+    const loc = e.target.closest('[data-locate]');
+    if (loc) {
+      document.dispatchEvent(new CustomEvent('locate-site', { detail: loc.dataset.locate }));
+      return;
+    }
+    if (e.target.closest('#modal-refuel')) el('btn-refuel').click();
+    else if (e.target.closest('#modal-patch')) el('btn-patch').click();
+    else if (e.target.closest('#dossier-new')) el('btn-restart').click();
+    else if (e.target.closest('#dossier-replay')) el('btn-replay').click();
   });
   return ui;
 }
@@ -83,12 +142,13 @@ function updateTelemetry(state) {
 
 function renderLog(state) {
   const list = el('log-list');
-  const count = state.log.length;
-  el('log-count').textContent = `${String(Math.min(count, 18)).padStart(2, '0')} / 18`;
-  if (count === 0) {
+  // The badge counts charted sites, not log rows: extractions share a site's row.
+  const charted = state.sector.sites.filter((s) => s.scanned).length;
+  el('log-count').textContent = `${String(charted).padStart(2, '0')} / 18`;
+  const sig = `${state.log.length}|${state.log.slice(0, 12).map((e) => `${e.code}:${e.dData}:${e.dAlloy}:${e.dFuel}`).join(',')}`;
+  if (renderUnchanged('log', sig)) return;
+  if (state.log.length === 0) {
     list.innerHTML = '<div class="log-empty">No survey records logged yet.<br><button class="btn primary" id="log-empty-scan">Fire Pulse-Scan [Space]</button></div>';
-    const btn = document.getElementById('log-empty-scan');
-    if (btn) btn.addEventListener('click', () => document.getElementById('btn-scan').click());
     return;
   }
   list.innerHTML = state.log.slice(0, 12).map((entry) => `
@@ -98,71 +158,103 @@ function renderLog(state) {
       <div class="log-detail">${entry.detail}</div>
       <div class="log-yield">${entry.dData ? `+${entry.dData} sU` : ''}${entry.dAlloy ? ` · +${entry.dAlloy} u` : ''}${entry.dFuel ? ` · +${entry.dFuel} t` : ''}</div>
     </article>`).join('');
-  list.querySelectorAll('.log-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      const code = card.dataset.code;
-      const ev = new CustomEvent('locate-site', { detail: code });
-      document.dispatchEvent(ev);
-    });
-  });
 }
 
 function renderDock(state) {
   const dock = el('dock');
   const ship = state.ship;
   if (state.screen === 'title') {
+    if (renderUnchanged('dock', 'title')) return;
     dock.innerHTML = '<div class="dock-title">S.V. CASSINI-9 — SURVEY CUTTER</div><div class="dock-body">Press LAUNCH SURVEY CUTTER to begin the expedition.</div>';
+    return;
+  }
+  if (state.screen === 'over') {
+    if (renderUnchanged('dock', 'over')) return;
+    dock.innerHTML = '<div class="dock-title">EXPEDITION OVER</div><div class="dock-body">Read the dossier to launch a new sector or replay this seed.</div>';
     return;
   }
   if (state.nearSite) {
     const site = state.nearSite;
     const scanned = site.scanned;
     const y = site.yields;
+    const relayReady = site.code === 'SH-13' && state.resonance >= 3;
+    if (renderUnchanged('dock', `near:${site.code}:${scanned}:${state.resonance}`)) return;
     dock.innerHTML = `
       <div class="dock-title">IN ORBIT: ${site.name.toUpperCase()} [${site.code}]</div>
       <div class="dock-body">
         ${scanned
           ? `${y ? `Detected: +${y.data} sU · +${y.alloy} u alloy${y.fuel ? ` · +${y.fuel} t fuel` : ''}` : 'Scanned.'}<br>Landing burn ${3.0} t.`
           : 'Uncharted body. Fire a Pulse-Scan [Space] to reveal it.'}
+        ${relayReady ? '<br><span class="good-text">ALL 3 RESONANCE NODES LIT — THE ABYSSAL RELAY ANSWERS HERE.</span>' : ''}
       </div>
       <div class="dock-actions">
-        <button class="btn primary" id="dock-land">DEPLOY SKIFF [E]</button>
+        ${relayReady
+          ? '<button class="btn primary" id="dock-relay">ACTIVATE RELAY [E]</button>'
+          : '<button class="btn primary" id="dock-land">DEPLOY SKIFF [E]</button>'}
         <button class="btn" id="dock-plot">PLOT COURSE</button>
       </div>`;
-    document.getElementById('dock-land').addEventListener('click', () => document.getElementById('btn-land').click());
-    document.getElementById('dock-plot').addEventListener('click', () => {
-      state.waypoint = site.code;
-    });
     return;
   }
   if (state.docked) {
+    if (renderUnchanged('dock', `docked:${state.data}`)) return;
     dock.innerHTML = `
       <div class="dock-title">DOCKED — ANCHORAGE ZERO</div>
-      <div class="dock-body">Tanks full, hull patched, chart waiting. ${state.data >= WIN_DATA ? 'Survey quota met — expedition complete.' : `${fmt(WIN_DATA - state.data, 0)} sU to the ${fmt(WIN_DATA, 0)} sU survey quota.`}</div>
+      <div class="dock-body">Tanks refuelled at the drydock. ${state.data >= WIN_DATA ? 'Survey quota met — expedition complete.' : `${fmt(WIN_DATA - state.data, 0)} sU to the ${fmt(WIN_DATA, 0)} sU survey quota.`}</div>
       <div class="dock-actions">
         <button class="btn primary" id="dock-refit">SHIP REFIT [U]</button>
         <button class="btn" id="dock-log">ARCHIVE LOG [L]</button>
+        <button class="btn" id="dock-undock">UNDOCK [E]</button>
       </div>`;
-    document.getElementById('dock-refit').addEventListener('click', () => document.getElementById('btn-refit').click());
-    document.getElementById('dock-log').addEventListener('click', () => document.getElementById('btn-log').click());
     return;
   }
-  const need = returnFuelEstimate(state, state.stats);
-  const margin = state.fuel - need;
-  const marginClass = margin >= need * 0.15 ? '' : margin >= 0 ? 'warn-text' : 'crit-text';
+  const home = state.sector.home;
+  const nearHome = Math.hypot(ship.x - home.x, ship.y - home.y) < home.size + 70;
+  if (nearHome) {
+    if (renderUnchanged('dock', 'home')) return;
+    dock.innerHTML = `
+      <div class="dock-title">APPROACHING ANCHORAGE ZERO</div>
+      <div class="dock-body">Home drydock in range. Dock to refuel for free and open the refit bay.</div>
+      <div class="dock-actions">
+        <button class="btn primary" id="dock-dock">DOCK AT ANCHORAGE [E]</button>
+        <button class="btn" id="dock-scan">PULSE-SCAN [Space]</button>
+      </div>`;
+    return;
+  }
+  // Open-space telemetry: the structure is static, only the numbers move, so
+  // update them in place instead of rebuilding the buttons every frame.
+  if (renderUnchanged('dock', 'tele')) {
+    updateDockNumbers(state);
+    return;
+  }
   dock.innerHTML = `
     <div class="dock-title">NAVIGATION TELEMETRY</div>
     <div class="dock-body">
-      <span class="num">${shipSpeed(state).toFixed(1)} u/s</span> · Ring ${state.ringName} · ${Math.round(Math.hypot(ship.x, ship.y))} u from binary<br>
-      Return burn <span class="num">${need.toFixed(1)} t</span> · Margin <span class="num ${marginClass}">${margin >= 0 ? '+' : ''}${margin.toFixed(1)} t</span>
-      ${margin < 0 ? '<br><span class="crit-text">INSUFFICIENT FUEL FOR RETURN BURN — SEEK A CRYO-BRINE WORLD</span>' : ''}
+      <span class="num" id="dock-speed">0.0 u/s</span> · Ring <span id="dock-ring">${state.ringName}</span> · <span class="num" id="dock-dist">0</span> u from binary<br>
+      Return burn <span class="num" id="dock-need">0.0 t</span> · Margin <span class="num" id="dock-margin">+0.0 t</span>
+      <span id="dock-warn"></span>
     </div>
     <div class="dock-actions">
       <button class="btn primary" id="dock-scan">PULSE-SCAN [Space]</button>
       <button class="btn" id="dock-center">CENTER SHIP [M]</button>
     </div>`;
-  document.getElementById('dock-scan').addEventListener('click', () => document.getElementById('btn-scan').click());
-  document.getElementById('dock-center').addEventListener('click', () => document.dispatchEvent(new CustomEvent('center-ship')));
+  updateDockNumbers(state);
+}
+
+/** Refresh the live telemetry numbers without touching the dock buttons. */
+function updateDockNumbers(state) {
+  const speedEl = el('dock-speed');
+  if (!speedEl) return;
+  const need = returnFuelEstimate(state, state.stats);
+  const margin = state.fuel - need;
+  const marginClass = margin >= need * 0.15 ? '' : margin >= 0 ? 'warn-text' : 'crit-text';
+  speedEl.textContent = `${shipSpeed(state).toFixed(1)} u/s`;
+  el('dock-ring').textContent = state.ringName;
+  el('dock-dist').textContent = String(Math.round(Math.hypot(state.ship.x, state.ship.y)));
+  el('dock-need').textContent = `${need.toFixed(1)} t`;
+  const marginEl = el('dock-margin');
+  marginEl.textContent = `${margin >= 0 ? '+' : ''}${margin.toFixed(1)} t`;
+  marginEl.className = `num ${marginClass}`;
+  el('dock-warn').innerHTML = margin < 0 ? '<br><span class="crit-text">INSUFFICIENT FUEL FOR RETURN BURN — SEEK A CRYO-BRINE WORLD</span>' : '';
 }
 
 function renderSurfaceCard(state) {
@@ -170,11 +262,20 @@ function renderSurfaceCard(state) {
   if (state.screen !== 'surface' || !state.surface) return;
   const surface = state.surface;
   const spot = surface.spots[surface.selected];
+  // Show the numbers the extraction actually pays: Skiff tier 1 cuts cycle cost
+  // 30% and lifts data 15%; Tank tier 1 lifts cryo fuel 30%. Deep Bore runs
+  // 1.6x cycle for +4 t fuel on top of the doubled yield.
+  const cycleMult = state.upgrades.skiff >= 1 ? 0.7 : 1;
+  const dataMult = state.upgrades.skiff >= 1 ? 1.15 : 1;
+  const fuelMult = state.upgrades.tank >= 1 && surface.site.discovery === 'cryo' ? 1.3 : 1;
+  const effCycle = spot.cycleCost * cycleMult;
+  const effData = Math.round(spot.data * dataMult);
+  const effFuel = Math.round(spot.fuel * fuelMult);
   el('surf-site').textContent = `[${spot.index + 1}] ${spot.name}`;
   el('surf-risk').textContent = spot.risk;
   el('surf-risk').className = `badge ${spot.risk === 'HIGH' ? 'crit' : spot.risk === 'MED' ? 'warn' : 'good'}`;
-  el('surf-cost').textContent = `${spot.fuelCost} t fuel · ${spot.cycleCost.toFixed(1)} cycles`;
-  el('surf-yield').textContent = `+${spot.data} sU · +${spot.alloy} u${spot.fuel ? ` · +${spot.fuel} t` : ''}`;
+  el('surf-cost').textContent = `${spot.fuelCost} t fuel · ${effCycle.toFixed(1)} cycles · Bore 1.6× / +4 t`;
+  el('surf-yield').textContent = `+${effData} sU · +${spot.alloy} u${effFuel ? ` · +${effFuel} t` : ''}`;
   el('surf-status').textContent = surface.done[spot.index]
     ? 'EXTRACTED — pick another site [1–3]'
     : surface.drilling ? 'DRILLING…' : 'READY TO EXTRACT';
@@ -194,6 +295,8 @@ function renderBanner(state) {
 
 function renderRefit(state) {
   const stats = state.stats;
+  const sig = `refit:${Object.values(state.upgrades).join(',')}:${state.alloy}:${state.data}:${state.fuel}:${state.hull}:${state.docked}`;
+  if (renderUnchanged('refit', sig)) return;
   el('modal-title').textContent = 'SHIP REFIT — ANCHORAGE ZERO';
   el('modal-body').innerHTML = `
     <div class="refit-budget">
@@ -208,12 +311,14 @@ function renderRefit(state) {
       <thead><tr><th>SUBSYSTEM</th><th>INSTALLED</th><th>NEXT TIER</th><th>COST</th><th></th></tr></thead>
       <tbody>
         ${UPGRADE_ROWS.map((row) => {
+          // Tier 0 is the base tier already installed; the next purchase is
+          // tiers[tier + 1], and tier 2 is the max — there is no tier 3.
           const tier = state.upgrades[row.id];
-          const next = tier < 3 ? row.tiers[tier] : null;
+          const next = tier < 2 ? row.tiers[tier + 1] : null;
           const reason = installReason(state, row.id);
           return `<tr>
             <td>${row.name}</td>
-            <td>${tier === 0 ? '—' : row.tiers[tier - 1].name}</td>
+            <td>${row.tiers[tier].name}</td>
             <td>${next ? `${next.name} — ${next.effect}` : 'MAX TIER'}</td>
             <td class="num">${next ? `${next.cost[0]} u · ${next.cost[1]} sU` : '—'}</td>
             <td><button class="btn primary" data-upgrade="${row.id}" ${reason ? 'disabled' : ''} title="${reason ?? ''}">${next ? 'INSTALL' : 'MAX'}</button></td>
@@ -222,14 +327,11 @@ function renderRefit(state) {
       </tbody>
     </table>
     <p class="hint">Refit requires docking at Anchorage Zero. Upgrades raise max fuel, cut burn, widen scans and open deep seams.</p>`;
-  document.getElementById('modal-refuel').addEventListener('click', () => document.getElementById('btn-refuel').click());
-  document.getElementById('modal-patch').addEventListener('click', () => document.getElementById('btn-patch').click());
-  el('modal-body').querySelectorAll('[data-upgrade]').forEach((btn) => {
-    btn.addEventListener('click', () => document.dispatchEvent(new CustomEvent('install-upgrade', { detail: btn.dataset.upgrade })));
-  });
 }
 
 function renderArchive(state) {
+  const sig = `log:${state.log.length}|${state.log.map((e) => e.code).join(',')}|${state.resonance}`;
+  if (renderUnchanged('archive', sig)) return;
   el('modal-title').textContent = 'ARCHIVE LOG — SURVEY RECORDS';
   const rows = state.log.map((entry) => `
     <tr>
@@ -244,14 +346,13 @@ function renderArchive(state) {
       <tbody>${rows || '<tr><td colspan="7">No survey records logged yet.</td></tr>'}</tbody>
     </table>
     <p class="hint">Totals: ${fmt(state.log.reduce((s, e) => s + (e.dData || 0), 0), 0)} sU logged · ${state.log.length} records · ${state.resonance} / 3 resonance nodes.</p>`;
-  el('modal-body').querySelectorAll('[data-locate]').forEach((btn) => {
-    btn.addEventListener('click', () => document.dispatchEvent(new CustomEvent('locate-site', { detail: btn.dataset.locate })));
-  });
 }
 
 function renderDossier(state) {
   const outcome = state.outcome;
   const sites = state.sector.sites.filter((s) => s.scanned).length;
+  const sig = `dossier:${outcome ? outcome.kind : ''}:${state.data}:${sites}:${state.resonance}:${state.upgradesInstalled}:${state.cycle}`;
+  if (renderUnchanged('dossier', sig)) return;
   el('modal-title').textContent = outcome && outcome.kind === 'victory' ? 'SURVEY COMPLETE — VICTORY' : 'SIGNAL LOST — EXPEDITION OVER';
   el('modal-body').innerHTML = `
     <p class="dossier-line">${outcome ? outcome.line : ''}</p>
@@ -260,7 +361,7 @@ function renderDossier(state) {
         <tr><td>Total Data Logged</td><td class="num">${fmt(state.data, 0)} sU</td></tr>
         <tr><td>Sites Charted</td><td class="num">${sites} / 18</td></tr>
         <tr><td>Resonance Nodes</td><td class="num">${state.resonance} / 3</td></tr>
-        <tr><td>Upgrades Installed</td><td class="num">${state.upgradesInstalled} / 15</td></tr>
+        <tr><td>Upgrades Installed</td><td class="num">${state.upgradesInstalled} / 10</td></tr>
         <tr><td>Cycles Remaining</td><td class="num">${fmt(Math.max(0, state.cycle), 1)}</td></tr>
         <tr><td>Final Survey Rating</td><td class="num">${surveyRating(state)}</td></tr>
       </tbody>
@@ -269,6 +370,4 @@ function renderDossier(state) {
       <button class="btn primary" id="dossier-new">LAUNCH NEW SECTOR</button>
       <button class="btn" id="dossier-replay">REPLAY SEED [N]</button>
     </div>`;
-  document.getElementById('dossier-new').addEventListener('click', () => document.getElementById('btn-restart').click());
-  document.getElementById('dossier-replay').addEventListener('click', () => document.getElementById('btn-replay').click());
 }

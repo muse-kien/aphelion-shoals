@@ -8,7 +8,7 @@ import { createPrng, parseQuery } from './prng.js';
 import { createRenderer } from './render-space.js';
 import { drawSurface } from './render-surface.js';
 import { derivedStats, checkLose, checkWin, installUpgrade, patchHull, refuel } from './upgrades.js';
-import { fireScan, stepScan } from './scanner.js';
+import { addLog, fireScan, stepScan } from './scanner.js';
 import { buildSurface, extract, stepSurface } from './surface.js';
 import { CYCLE_RATE, LAND_BURN, STEP, stepShip } from './physics.js';
 import { createUi } from './ui.js';
@@ -83,8 +83,12 @@ let mouseDown = null;
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(e.code);
-  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-  handleKey(e.code);
+  // Never swallow keys typed into the seed input (arrows/space edit the field);
+  // handleKey also ignores flight hotkeys while an input has focus.
+  if (!e.target || e.target.tagName !== 'INPUT') {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  }
+  handleKey(e.code, e);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -140,6 +144,11 @@ function clickCanvas(e) {
 
 function currentCamera() {
   const cam = game.camera;
+  // On the title screen the camera drifts on its slow orbital path (F5: the
+  // drift state is real now — step() writes game.camera.x/y and this reads it).
+  if (game.screen === 'title') {
+    return { cx: cam.x, cy: cam.y, zoom: cam.zoom, w: canvas.width, h: canvas.height };
+  }
   return {
     cx: game.ship.x + game.camOffset.x,
     cy: game.ship.y + game.camOffset.y,
@@ -149,12 +158,20 @@ function currentCamera() {
   };
 }
 
-function handleKey(code) {
+function handleKey(code, e) {
+  // Typing in the seed input: only Enter launches, every other key edits the field.
+  if (e && e.target && e.target.tagName === 'INPUT') {
+    if (code === 'Enter' && game.screen === 'title') startGame();
+    return;
+  }
   if (game.screen === 'title' && (code === 'Enter' || code === 'Space')) {
     startGame();
     return;
   }
   if (code === 'Escape') {
+    // The end-of-run Dossier cannot be closed: closing it strands the player on
+    // a frozen 'over' screen with no restart path.
+    if (game.screen === 'over') return;
     if (game.modal) {
       closeModal();
       return;
@@ -165,7 +182,26 @@ function handleKey(code) {
     }
     return;
   }
+  // Replay lives above the modal guard: [N] must work while the Dossier is open.
+  if (code === 'KeyN' && game.screen === 'over') {
+    restart(false);
+    return;
+  }
+  // Tab keys switch panels while a modal is open (except on the end screen,
+  // where the Dossier must stay put).
+  if (game.modal && game.screen !== 'over' && game.screen !== 'title') {
+    if (code === 'KeyL') {
+      openModal('log');
+      return;
+    }
+    if (code === 'KeyU' && game.docked) {
+      openModal('refit');
+      return;
+    }
+  }
   if (game.modal) return;
+  // No flight hotkeys on the title screen (L must not open the Archive over it).
+  if (game.screen === 'title') return;
   if (code === 'KeyL') {
     openModal('log');
     return;
@@ -177,10 +213,6 @@ function handleKey(code) {
   if (code === 'KeyM') {
     game.camOffset.x = 0;
     game.camOffset.y = 0;
-    return;
-  }
-  if (code === 'KeyN' && game.screen === 'over') {
-    restart();
     return;
   }
   if (game.screen === 'play') {
@@ -195,12 +227,20 @@ function handleKey(code) {
 }
 
 function startGame() {
+  // Read the seed field at launch: typing a seed then pressing Enter must use
+  // the typed seed, not the one the run started with.
+  const seedInput = document.getElementById('seed-input');
+  const typed = Number.parseInt(seedInput.value, 10);
+  if (Number.isInteger(typed) && typed > 0 && typed !== game.seed) {
+    game = createGame(typed);
+    resizeCanvas();
+  }
   game.screen = 'play';
   announce('Playing. Survey the shoals and return with 1,500 data before cycle 00.0.');
 }
 
-function restart() {
-  const seed = game.seed;
+function restart(newSeed) {
+  const seed = newSeed ? (game.seed % 999983) + 1 : game.seed;
   game = createGame(seed);
   game.screen = 'play';
   resizeCanvas();
@@ -208,6 +248,9 @@ function restart() {
 }
 
 function openModal(name) {
+  // After the run ends the Dossier is the only panel: tabbing away would strand
+  // the player on a frozen screen with no restart path.
+  if (game.screen === 'over' && name !== 'dossier') return;
   if (name === 'help') {
     document.getElementById('modal-title').textContent = 'HOW TO FLY — S.V. CASSINI-9';
     document.getElementById('modal-body').innerHTML = `
@@ -231,6 +274,8 @@ function openModal(name) {
 }
 
 function closeModal() {
+  // The end-of-run Dossier cannot be closed (see handleKey Escape branch).
+  if (game.screen === 'over') return;
   game.modal = null;
 }
 
@@ -259,6 +304,12 @@ function doInteract() {
     if (win) endGame(win);
     return;
   }
+  // Resonance win: with all 3 nodes logged, [E] at the Eclipse Spire activates
+  // the Abyssal Relay instead of landing (docking only ever happens at home).
+  if (game.nearSite && game.nearSite.code === 'SH-13' && game.resonance >= 3) {
+    endGame({ kind: 'victory', line: 'ABYSSAL RELAY ACTIVATED — THREE RESONANCE NODES IN TUNE' });
+    return;
+  }
   if (game.nearSite) land(game.nearSite);
 }
 
@@ -278,10 +329,15 @@ function land(site) {
 
 function ascend() {
   if (!game.surface) return;
+  // A drill in progress keeps its yields only by finishing: leaving mid-drill
+  // would bank the extraction while suppressing the cave-in warning.
+  if (game.surface.drilling) return;
   game.surface = null;
   game.screen = 'play';
   game.ship.x = game.nearSite ? game.nearSite.x + game.nearSite.size + 40 : game.ship.x;
   game.ship.y = game.nearSite ? game.nearSite.y : game.ship.y;
+  game.ship.vx = 0;
+  game.ship.vy = 0;
   announce('Ascended to orbit.');
 }
 
@@ -334,6 +390,10 @@ function step() {
   if (game.screen === 'surface') {
     stepSurface(game, STEP);
     game.cycle = Math.max(0, game.cycle - STEP * 0.02);
+    // The surface screen used to skip defeat checks: 0% hull or 0.0 cycles kept
+    // drilling forever. Check now, after the surface step.
+    const surfaceLose = checkLose(game);
+    if (surfaceLose) endGame(surfaceLose);
     return;
   }
 
@@ -345,10 +405,14 @@ function step() {
     input.thrust = false;
     input.turn = 0;
   }
-  stepShip(game, input, game.stats, STEP);
-  if (input.thrust && game.steps % 20 === 0) playThrust();
+  // Docked at Anchorage Zero the cutter is held fast: no drift, no binary
+  // repulsion, no cycle drain while the drydock has her.
+  if (!game.docked) {
+    stepShip(game, input, game.stats, STEP);
+    if (input.thrust && game.steps % 20 === 0) playThrust();
+    game.cycle = Math.max(0, game.cycle - CYCLE_RATE * STEP);
+  }
   stepScan(game, STEP);
-  game.cycle = Math.max(0, game.cycle - CYCLE_RATE * STEP);
 
   // Nearest site in capture range.
   let near = null;
@@ -361,6 +425,11 @@ function step() {
     }
   }
   game.nearSite = near;
+
+  // A plotted waypoint clears when the cutter arrives at it (or docks at home).
+  if (game.waypoint && ((near && near.code === game.waypoint) || (game.docked && game.waypoint === game.sector.home.code))) {
+    game.waypoint = null;
+  }
 
   // Ring readout.
   const r = Math.hypot(game.ship.x, game.ship.y);
@@ -422,7 +491,8 @@ function draw() {
 // ---- UI wiring ----
 const ui = createUi({
   onStart: () => startGame(),
-  onRestart: () => restart(),
+  onRestart: () => restart(false),
+  onRestartNew: () => restart(true),
   onOpenModal: (name) => openModal(name),
   onCloseModal: () => closeModal(),
   onScan: () => doScan(),
@@ -440,9 +510,13 @@ const ui = createUi({
   },
   onSeedChange: (value) => {
     const seed = Number.parseInt(value, 10);
-    if (Number.isInteger(seed) && seed > 0) {
+    if (Number.isInteger(seed) && seed > 0 && game.screen === 'title') {
+      // Rebuild for the typed seed but stay on the title screen: changing the
+      // field must not launch the run before the player clicks Launch. The
+      // guard also matters because pressing Enter in the field fires `change`
+      // right after the launch keydown — rebuilding then would throw the
+      // just-started run back to the title screen.
       game = createGame(seed);
-      game.screen = 'play';
     }
   },
 });

@@ -3,7 +3,7 @@
 // S.V. Cassini-9 cutter, drift arc and return vector. All drawing is deterministic:
 // the same state paints the same pixels.
 import { RING_NAMES, RING_RADII } from './content.js';
-import { biomeOf, distance } from './galaxy.js';
+import { biomeOf, distance, findSite } from './galaxy.js';
 import { returnFuelEstimate, sampleTrajectory, shipSpeed } from './physics.js';
 
 const GRID = '#1B2433';
@@ -127,7 +127,7 @@ function drawCorridors(ctx, state, toX, toY, zoom) {
   ctx.font = '500 10px "SFMono-Regular", Consolas, monospace';
   ctx.textAlign = 'left';
   const c0 = state.sector.corridors[0];
-  if (c0) ctx.fillText('SHEAR LANE — FUEL-FREE SLINGSHOT', toX((c0.x1 + c0.x2) / 2), toY((c0.y1 + c0.y2) / 2) - 8);
+  if (c0) ctx.fillText('SHEAR LANE', toX((c0.x1 + c0.x2) / 2), toY((c0.y1 + c0.y2) / 2) - 8);
 }
 
 function drawFlare(ctx, state, cam, toX, toY) {
@@ -552,8 +552,10 @@ function drawScan(ctx, state, toX, toY, zoom) {
 
 function drawWaypoint(ctx, state, toX, toY, zoom) {
   if (!state.waypoint) return;
-  const site = state.sector.sites.find((s) => s.code === state.waypoint);
-  if (!site || site.scanned) return;
+  // findSite covers sector.home (AZ-00) as well as the 18 sites, and a waypoint
+  // stays drawn on a scanned target — LOCATE / PLOT COURSE must remain visible.
+  const site = findSite(state.sector, state.waypoint);
+  if (!site) return;
   const x = toX(site.x);
   const y = toY(site.y);
   ctx.strokeStyle = WARN;

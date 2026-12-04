@@ -62,7 +62,8 @@ function stageCover(state) {
   state.scan = { x: state.ship.x, y: state.ship.y, radius: 300, max: 420, revealed: ['SH-07', 'SH-08'] };
   state.nearSite = ossa;
   state.waypoint = null;
-  state.banner = { text: 'DISCOVERY LOGGED — CRYO-BRINE PLUME | +240 sU | +22.0 t FUEL', kind: 'good' };
+  // Banner matches the staged Ossa Prime yields on this very frame (+105 sU).
+  state.banner = { text: `DISCOVERY LOGGED — CRYO-BRINE PLUME | +${ossa.yields.data} sU`, kind: 'good' };
   state.bannerUntil = 4;
   state.ringName = 'MID SHOALS';
   state.camera = { x: state.ship.x, y: state.ship.y, zoom: 0.85 };
@@ -108,7 +109,8 @@ function stageRefit(state) {
   state.ship.vy = 0;
   state.waypoint = 'SH-14';
   state.modal = 'refit';
-  state.banner = { text: 'DOCKED — ANCHORAGE ZERO · TANKS FULL', kind: 'good' };
+  // Fuel is staged at 82.0 / 140.0 t, so the banner must not claim TANKS FULL.
+  state.banner = { text: 'DOCKED — ANCHORAGE ZERO · REFIT & RESUPPLY', kind: 'good' };
   state.bannerUntil = 4;
   state.camera = { x: state.ship.x, y: state.ship.y, zoom: 0.85 };
 }
