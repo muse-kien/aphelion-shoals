@@ -161,10 +161,10 @@ function currentCamera() {
 function handleKey(code, e) {
   // Typing in the seed input: only Enter launches, every other key edits the field.
   if (e && e.target && e.target.tagName === 'INPUT') {
-    if (code === 'Enter' && game.screen === 'title') startGame();
+    if ((code === 'Enter' || code === 'NumpadEnter') && game.screen === 'title') startGame();
     return;
   }
-  if (game.screen === 'title' && (code === 'Enter' || code === 'Space')) {
+  if (game.screen === 'title' && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) {
     startGame();
     return;
   }
@@ -235,6 +235,9 @@ function startGame() {
     game = createGame(typed);
     resizeCanvas();
   }
+  // Launching from the title screen closes any open panel (e.g. Help opened
+  // there): leaving game.modal set would overlay the modal on the new run.
+  game.modal = null;
   game.screen = 'play';
   announce('Playing. Survey the shoals and return with 1,500 data before cycle 00.0.');
 }
@@ -251,25 +254,12 @@ function openModal(name) {
   // After the run ends the Dossier is the only panel: tabbing away would strand
   // the player on a frozen screen with no restart path.
   if (game.screen === 'over' && name !== 'dossier') return;
-  if (name === 'help') {
-    document.getElementById('modal-title').textContent = 'HOW TO FLY — S.V. CASSINI-9';
-    document.getElementById('modal-body').innerHTML = `
-      <table class="datatable"><tbody>
-        <tr><td>W / ↑</td><td>Main thrust (burns fuel)</td></tr>
-        <tr><td>A / D or ← / →</td><td>Rotate the cutter</td></tr>
-        <tr><td>Shift</td><td>Fine-drift brake</td></tr>
-        <tr><td>Space</td><td>Fire Pulse-Scan — reveals uncharted bodies</td></tr>
-        <tr><td>E</td><td>Land / dock / extract at a site in range</td></tr>
-        <tr><td>1 – 3</td><td>Select a surface survey site</td></tr>
-        <tr><td>L / U</td><td>Archive log / ship refit (docked)</td></tr>
-        <tr><td>M</td><td>Re-center the camera on the ship</td></tr>
-        <tr><td>Mouse</td><td>Drag to pan · wheel to zoom · click a site to plot course</td></tr>
-        <tr><td>Esc</td><td>Ascend to orbit / close a panel</td></tr>
-      </tbody></table>
-      <p class="hint">Win: return to Anchorage Zero with 1,500 Data, or log all 3 Binary Resonance Nodes and dock at the Eclipse Spire. Lose: hull 0%, fuel 0% adrift, or cycle 00.0.</p>`;
-    game.modal = 'help';
-    return;
-  }
+  // Refit matches KeyU: it only opens while docked at Anchorage Zero. The
+  // modal tabs bypassed this, opening a refit whose actions cannot run.
+  if (name === 'refit' && !game.docked) return;
+  // Help is rendered by ui.update under the shared 'modal' signature (see
+  // ui.js renderHelp): writing #modal-body here bypassed the dirty check and
+  // left stale HTML on the next tab switch.
   game.modal = name;
 }
 
@@ -299,6 +289,8 @@ function doInteract() {
     game.ship.vx = 0;
     game.ship.vy = 0;
     game.fuel = game.stats.maxFuel;
+    // Arriving home clears a plotted course to Anchorage Zero.
+    if (game.waypoint === home.code) game.waypoint = null;
     announce('Docked at Anchorage Zero. Tanks refuelled.');
     const win = checkWin(game);
     if (win) endGame(win);
@@ -414,7 +406,11 @@ function step() {
   }
   stepScan(game, STEP);
 
-  // Nearest site in capture range.
+  // Nearest site in capture range. Remember the previous tick's site: a
+  // plotted waypoint clears only on NEWLY arriving at it. The old check wiped
+  // the waypoint on the very next tick after PLOT COURSE / LOCATE, because the
+  // button only exists while the ship is already in capture range of the site.
+  const prevNear = game.nearSite;
   let near = null;
   let bestD = Infinity;
   for (const site of game.sector.sites) {
@@ -426,8 +422,10 @@ function step() {
   }
   game.nearSite = near;
 
-  // A plotted waypoint clears when the cutter arrives at it (or docks at home).
-  if (game.waypoint && ((near && near.code === game.waypoint) || (game.docked && game.waypoint === game.sector.home.code))) {
+  // A plotted waypoint clears when the cutter newly arrives at it (docking at
+  // home clears the AZ-00 waypoint in doInteract). Plotting a course while
+  // already in orbit keeps the waypoint lit after departure, until the return.
+  if (game.waypoint && near && near.code === game.waypoint && (!prevNear || prevNear.code !== near.code)) {
     game.waypoint = null;
   }
 
@@ -497,6 +495,12 @@ const ui = createUi({
   onCloseModal: () => closeModal(),
   onScan: () => doScan(),
   onLand: () => {
+    // At the Eclipse Spire with all 3 nodes lit, [E] activates the relay —
+    // landing instead would burn 3.0 t for nothing (same routing as #dock-relay).
+    if (game.nearSite && game.nearSite.code === 'SH-13' && game.resonance >= 3) {
+      doInteract();
+      return;
+    }
     if (game.nearSite) land(game.nearSite);
   },
   onDock: () => doInteract(),

@@ -45,10 +45,12 @@ export function createUi(h) {
       if (state.modal === 'refit') renderRefit(state);
       if (state.modal === 'log') renderArchive(state);
       if (state.modal === 'dossier') renderDossier(state);
+      if (state.modal === 'help') renderHelp(state);
       el('modal-root').classList.toggle('hidden', !state.modal);
       // After the run ends the Dossier is the only panel: no tabs, no CLOSE.
+      // Tabs are also hidden on the title screen: Help is the only panel there.
       el('btn-close-modal').classList.toggle('hidden', state.screen === 'over');
-      el('modal-tabs').classList.toggle('hidden', state.screen === 'over');
+      el('modal-tabs').classList.toggle('hidden', state.screen === 'over' || state.screen === 'title');
     },
   };
 
@@ -295,8 +297,12 @@ function renderBanner(state) {
 
 function renderRefit(state) {
   const stats = state.stats;
-  const sig = `refit:${Object.values(state.upgrades).join(',')}:${state.alloy}:${state.data}:${state.fuel}:${state.hull}:${state.docked}`;
-  if (renderUnchanged('refit', sig)) return;
+  // One shared 'modal' key for every modal view: all four views (refit, log,
+  // dossier, help) write the same #modal-title / #modal-body, so the signature
+  // must say WHICH modal is displayed — separate keys let a return trip
+  // (Refit -> Archive -> Refit) skip the rewrite and leave stale HTML up.
+  const sig = `modal:refit:${state.seed}:${Object.values(state.upgrades).join(',')}:${state.alloy}:${state.data}:${state.fuel}:${state.hull}:${state.docked}`;
+  if (renderUnchanged('modal', sig)) return;
   el('modal-title').textContent = 'SHIP REFIT — ANCHORAGE ZERO';
   el('modal-body').innerHTML = `
     <div class="refit-budget">
@@ -304,8 +310,8 @@ function renderRefit(state) {
       <span>DATA <b class="num">${fmt(state.data, 0)} sU</b></span>
       <span>FUEL <b class="num">${fmt(state.fuel, 1)} t / ${stats.maxFuel.toFixed(1)}</b></span>
       <span>HULL <b class="num">${Math.round(state.hull)}% / ${stats.hullMax}%</b></span>
-      <button class="btn" id="modal-refuel">REFUEL TANK — FREE AT ANCHORAGE</button>
-      <button class="btn" id="modal-patch">PATCH HULL — ${HULL_PATCH_COST} ALLOY</button>
+      <button class="btn" id="modal-refuel" ${state.docked ? '' : 'disabled title="Dock at Anchorage Zero to refuel"'}>REFUEL TANK — FREE AT ANCHORAGE</button>
+      <button class="btn" id="modal-patch" ${state.docked ? '' : 'disabled title="Dock at Anchorage Zero to patch the hull"'}>PATCH HULL — ${HULL_PATCH_COST} ALLOY</button>
     </div>
     <table class="datatable">
       <thead><tr><th>SUBSYSTEM</th><th>INSTALLED</th><th>NEXT TIER</th><th>COST</th><th></th></tr></thead>
@@ -330,8 +336,8 @@ function renderRefit(state) {
 }
 
 function renderArchive(state) {
-  const sig = `log:${state.log.length}|${state.log.map((e) => e.code).join(',')}|${state.resonance}`;
-  if (renderUnchanged('archive', sig)) return;
+  const sig = `modal:log:${state.seed}:${state.log.length}|${state.log.map((e) => `${e.code}:${e.dData}:${e.dAlloy}:${e.dFuel}`).join(',')}|${state.resonance}`;
+  if (renderUnchanged('modal', sig)) return;
   el('modal-title').textContent = 'ARCHIVE LOG — SURVEY RECORDS';
   const rows = state.log.map((entry) => `
     <tr>
@@ -348,11 +354,34 @@ function renderArchive(state) {
     <p class="hint">Totals: ${fmt(state.log.reduce((s, e) => s + (e.dData || 0), 0), 0)} sU logged · ${state.log.length} records · ${state.resonance} / 3 resonance nodes.</p>`;
 }
 
+/** Help panel, rendered through the same shared 'modal' signature as the
+ * other three views: writing #modal-body directly (as openModal used to)
+ * bypassed the dirty check and left stale HTML on the next tab switch. */
+function renderHelp(state) {
+  const sig = `modal:help:${state.seed}`;
+  if (renderUnchanged('modal', sig)) return;
+  el('modal-title').textContent = 'HOW TO FLY — S.V. CASSINI-9';
+  el('modal-body').innerHTML = `
+      <table class="datatable"><tbody>
+        <tr><td>W / ↑</td><td>Main thrust (burns fuel)</td></tr>
+        <tr><td>A / D or ← / →</td><td>Rotate the cutter</td></tr>
+        <tr><td>Shift</td><td>Fine-drift brake</td></tr>
+        <tr><td>Space</td><td>Fire Pulse-Scan — reveals uncharted bodies</td></tr>
+        <tr><td>E</td><td>Land / dock / extract at a site in range</td></tr>
+        <tr><td>1 – 3</td><td>Select a surface survey site</td></tr>
+        <tr><td>L / U</td><td>Archive log / ship refit (docked)</td></tr>
+        <tr><td>M</td><td>Re-center the camera on the ship</td></tr>
+        <tr><td>Mouse</td><td>Drag to pan · wheel to zoom · click a site to plot course</td></tr>
+        <tr><td>Esc</td><td>Ascend to orbit / close a panel</td></tr>
+      </tbody></table>
+      <p class="hint">Win: return to Anchorage Zero with 1,500 Data, or log all 3 Binary Resonance Nodes and dock at the Eclipse Spire. Lose: hull 0%, fuel 0% adrift, or cycle 00.0.</p>`;
+}
+
 function renderDossier(state) {
   const outcome = state.outcome;
   const sites = state.sector.sites.filter((s) => s.scanned).length;
-  const sig = `dossier:${outcome ? outcome.kind : ''}:${state.data}:${sites}:${state.resonance}:${state.upgradesInstalled}:${state.cycle}`;
-  if (renderUnchanged('dossier', sig)) return;
+  const sig = `modal:dossier:${state.seed}:${outcome ? outcome.kind : ''}:${state.data}:${sites}:${state.resonance}:${state.upgradesInstalled}:${state.cycle}`;
+  if (renderUnchanged('modal', sig)) return;
   el('modal-title').textContent = outcome && outcome.kind === 'victory' ? 'SURVEY COMPLETE — VICTORY' : 'SIGNAL LOST — EXPEDITION OVER';
   el('modal-body').innerHTML = `
     <p class="dossier-line">${outcome ? outcome.line : ''}</p>
