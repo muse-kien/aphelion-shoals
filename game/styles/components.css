@@ -1,0 +1,153 @@
+/* Atomic UI components: Button, Input, Card, DataTable, Badge. Each carries all five
+   interaction states (default, hover, focus-visible, disabled, loading) and meets
+   WCAG AA contrast on the token surfaces. */
+.btn {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  height: 32px;
+  padding: 0 var(--space-2);
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-elevated);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.btn:disabled {
+  opacity: 0.45;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.btn.primary {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+.btn.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.btn.primary:disabled {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
+.btn.big {
+  height: 36px;
+  font-size: 15px;
+  width: 100%;
+}
+.btn.loading {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.input {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  height: 32px;
+  padding: 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.input:hover { border-color: var(--border-strong); }
+.input:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.input:disabled { opacity: 0.45; color: var(--text-muted); }
+
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  color: var(--text-primary);
+}
+
+.badge {
+  display: inline-block;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 20px;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.badge.warn { color: var(--warning-primary); border-color: var(--warning-primary); }
+.badge.crit { color: var(--warning-critical); border-color: var(--warning-critical); }
+.badge.good { color: var(--biome-lichen); border-color: var(--biome-lichen); }
+
+.datatable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+}
+.datatable th {
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: left;
+  background: var(--bg-surface-subtle);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.datatable td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+.datatable tr:hover td { background: var(--bg-surface-elevated); }
+.datatable .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.datatable th.num { text-align: right; }
+
+.num { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.warn-text { color: var(--warning-primary); }
+.crit-text { color: var(--warning-critical); }
+
+.banner {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--accent-primary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-4);
+  max-width: 80vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.banner.show { display: block; }
+.banner.warn { border-color: var(--warning-primary); background: var(--warning-subtle); }

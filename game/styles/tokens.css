@@ -1,0 +1,46 @@
+/* Meta Astryx semantic tokens for Aphelion Shoals. Every colour, space and radius in
+   the game comes from these custom properties; no raw hex lives in layout or
+   component rules. */
+:root {
+  /* Deep-space surfaces */
+  --bg-canvas: #0B0E14;
+  --bg-surface: #121721;
+  --bg-surface-elevated: #19202E;
+  --bg-surface-subtle: #0E131B;
+  /* Typography */
+  --text-primary: #E8EDF5;
+  --text-secondary: #9AA6B8;
+  --text-muted: #8492A6;
+  --text-on-accent: #0B0E14;
+  /* Borders and astrometric lines */
+  --border-subtle: #242E3F;
+  --border-strong: #3B4B66;
+  --grid-line: #1B2433;
+  /* One accent, one warning family */
+  --accent-primary: #4C9AFF;
+  --accent-hover: #6DB0FF;
+  --accent-subtle: #17263C;
+  --warning-primary: #E5A038;
+  --warning-critical: #D96B43;
+  --warning-subtle: #2B2114;
+  /* Planet and surface biome accents */
+  --biome-ochre: #C67D4B;
+  --biome-glacier: #7FAAC4;
+  --biome-lichen: #6D9B7E;
+  --biome-sulphur: #C9B458;
+  --biome-obsidian: #7B7396;
+  --biome-amber-gas: #B88B5A;
+  /* Spacing on the 4px/8px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  /* Type */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SFMono-Regular", "Cascadia Mono", "Consolas", "Liberation Mono", "Menlo", monospace;
+}

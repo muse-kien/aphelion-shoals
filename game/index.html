@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aphelion Shoals — Deep-Reach Cartographic Survey</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230B0E14'/%3E%3Ccircle cx='8' cy='8' r='5' fill='%234C9AFF'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./styles/tokens.css">
+<link rel="stylesheet" href="./styles/components.css">
+<link rel="stylesheet" href="./styles/layout.css">
+</head>
+<body>
+<header id="topbar" role="banner">
+  <div class="brand">
+    <span class="brand-mark">APHELION SHOALS</span>
+    <span class="badge" id="brand-seed">SEED 42</span>
+  </div>
+  <div class="telemetry" role="group" aria-label="Expedition telemetry">
+    <div class="tele-block"><span class="tele-label">FUEL</span><span class="tele-value num" id="t-fuel">100.0</span><span class="tele-unit">t</span><span class="fuel-bar"><span id="fuel-bar-fill"></span></span></div>
+    <div class="tele-block"><span class="tele-label">HULL</span><span class="tele-value num" id="t-hull">100%</span></div>
+    <div class="tele-block"><span class="tele-label">ALLOY</span><span class="tele-value num" id="t-alloy">0</span><span class="tele-unit">u</span></div>
+    <div class="tele-block"><span class="tele-label">DATA</span><span class="tele-value num" id="t-data">0</span><span class="tele-unit">sU</span></div>
+    <div class="tele-block"><span class="tele-label">CYCLE</span><span class="tele-value num" id="t-cycle">60.0</span></div>
+    <div class="tele-block"><span class="tele-label">RESONANCE</span><span class="tele-value num" id="t-resonance">0 / 3</span></div>
+  </div>
+  <div class="top-actions">
+    <button class="btn" id="btn-refit" disabled>REFIT [U]</button>
+    <button class="btn" id="btn-log">LOG [L]</button>
+    <button class="btn" id="btn-mute">SOUND ON</button>
+    <button class="btn" id="btn-help">HELP [?]</button>
+  </div>
+</header>
+
+<div id="banner" class="banner" role="status"></div>
+
+<main id="main">
+  <section id="viewport" aria-label="Star chart">
+    <canvas id="game" aria-label="Aphelion Shoals: pilot the survey cutter S.V. Cassini-9 across the shoals"></canvas>
+    <div id="dock" class="card"></div>
+    <div id="surface-card" class="card hidden">
+      <div class="dock-title">SURFACE OPERATIONS — <span id="surf-site">[1] CRYO-BRINE VENT</span></div>
+      <div class="surf-grid">
+        <div><span class="tele-label">RISK</span> <span class="badge" id="surf-risk">LOW</span></div>
+        <div><span class="tele-label">COST</span> <span class="num" id="surf-cost">2 t · 1.0 cy</span></div>
+        <div><span class="tele-label">YIELD</span> <span class="num" id="surf-yield">+120 sU</span></div>
+        <div><span class="tele-label">STATUS</span> <span id="surf-status">READY TO EXTRACT</span></div>
+      </div>
+      <div class="dock-actions">
+        <button class="btn primary" id="btn-extract">EXTRACT SAMPLE [E]</button>
+        <button class="btn" id="btn-bore">DEEP BORE (+RISK)</button>
+        <button class="btn" id="btn-ascend">ASCEND TO ORBIT [Esc]</button>
+      </div>
+    </div>
+    <div id="title-screen">
+      <div class="card title-card">
+        <div class="title-brand">APHELION SHOALS</div>
+        <div class="title-sub">Deep-Reach Cartographic Survey</div>
+        <div class="title-rules">
+          <div><span class="rule-icon">◈</span> Fuel &amp; the 60-cycle eclipse — every burn is a decision.</div>
+          <div><span class="rule-icon">◎</span> Pulse-scan uncharted worlds, land the skiff, extract cores.</div>
+          <div><span class="rule-icon">◆</span> Return to Anchorage Zero with 1,500 Data — or light 3 Resonance Nodes.</div>
+        </div>
+        <label class="seed-row">SECTOR SEED <input id="seed-input" class="input" type="number" value="42" min="1" aria-label="Sector seed"></label>
+        <button class="btn primary big" id="btn-start">LAUNCH SURVEY CUTTER [Enter]</button>
+        <div class="key-strip">W thrust · A/D rotate · Space scan · E land/dock · 1–3 surface sites · L log · U refit · M center</div>
+        <div class="offline-badge"><span class="badge">OFFLINE · NO NETWORK</span></div>
+      </div>
+    </div>
+  </section>
+
+  <aside id="lograil" aria-label="Discovery log">
+    <div class="log-head"><span>DISCOVERY LOG</span><span class="badge" id="log-count">00 / 18</span></div>
+    <div id="log-list"></div>
+  </aside>
+</main>
+
+<div id="modal-root" class="hidden">
+  <div class="modal card" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div class="modal-tabs">
+        <button class="tab" data-tab="log">ARCHIVE LOG [L]</button>
+        <button class="tab" data-tab="refit">SHIP REFIT [U]</button>
+      </div>
+      <button class="btn" id="btn-close-modal">CLOSE [Esc]</button>
+    </div>
+    <h2 id="modal-title"></h2>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<!-- Hidden action buttons: the contextual dock re-renders its own buttons and
+     delegates to these, so one handler set drives every path. -->
+<div class="visually-hidden" aria-hidden="true">
+  <button id="btn-scan"></button>
+  <button id="btn-land"></button>
+  <button id="btn-dock"></button>
+  <button id="btn-refuel"></button>
+  <button id="btn-patch"></button>
+  <button id="btn-restart"></button>
+  <button id="btn-replay"></button>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
